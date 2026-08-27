@@ -2,18 +2,24 @@ import { readFile } from "node:fs/promises";
 import { DeepgramClient } from "@deepgram/sdk";
 import { prepareAudioForStt, readLinear16Mono } from "../audio/normalize";
 import { getMaxKeyterms } from "../keyterms";
-import { DEEPGRAM_FLUX_MODEL, isDeepgramFluxModel } from "../providers";
+import {
+  DEEPGRAM_FLUX_MODEL,
+  DEEPGRAM_FLUX_MULTI_MODEL,
+  isDeepgramFluxModel,
+} from "../providers";
 import type { TranscriptionInput, TranscriptionResult, TranscriptionProvider } from "./types";
 
 const FLUX_SAMPLE_RATE = 16_000;
 const FLUX_BYTES_PER_SAMPLE = 2;
 const FLUX_BYTES_PER_SECOND = FLUX_SAMPLE_RATE * FLUX_BYTES_PER_SAMPLE;
 const FLUX_CHUNK_SIZE = 2560;
-const FLUX_UPLOAD_CHUNK_DELAY_MS = 10;
+const FLUX_UPLOAD_CHUNK_DELAY_MS = 20;
 const FLUX_COVERAGE_TOLERANCE_SEC = 2;
 const FLUX_COVERAGE_POLL_MS = 500;
-const FLUX_FINALIZE_DEBOUNCE_MS = 5_000;
-const FLUX_MIN_TIMEOUT_MS = 120_000;
+const FLUX_COVERAGE_STALL_MS = 20_000;
+const FLUX_FINALIZE_DEBOUNCE_MS = 3_000;
+const FLUX_MIN_TIMEOUT_MS = 90_000;
+const FLUX_OPEN_TIMEOUT_MS = 20_000;
 const FLUX_KEEPALIVE_INTERVAL_MS = 15_000;
 /** ~20ms of silent linear16 PCM — resets Flux idle timers during wait gaps. */
 const FLUX_KEEPALIVE_PCM = Buffer.alloc(640);
@@ -77,11 +83,17 @@ function plainText(payload: NovaTranscriptResponse): string {
   return String(payload.results?.channels?.[0]?.alternatives?.[0]?.transcript ?? "").trim();
 }
 
-function resolveFluxModel(model: string): string {
-  if (isDeepgramFluxModel(model)) {
-    return DEEPGRAM_FLUX_MODEL;
+function resolveFluxModel(model: string): typeof DEEPGRAM_FLUX_MODEL | typeof DEEPGRAM_FLUX_MULTI_MODEL {
+  if (model === DEEPGRAM_FLUX_MULTI_MODEL || model.toLowerCase().includes("multi")) {
+    return DEEPGRAM_FLUX_MULTI_MODEL;
   }
-  return model;
+  return DEEPGRAM_FLUX_MODEL;
+}
+
+function fluxLanguageHints(language: string): string[] | undefined {
+  const trimmed = language.trim();
+  if (!trimmed) return undefined;
+  return trimmed.split(/[,+\s]+/).map((code) => code.trim()).filter(Boolean);
 }
 
 function normalizeApiKey(apiKey: string): string {
@@ -135,14 +147,15 @@ function recordFluxTurn(
   if (!transcript) return;
 
   const turnIndex = typeof message.turn_index === "number" ? message.turn_index : 0;
+  const event = String(message.event ?? "");
 
-  if (message.event === "EndOfTurn") {
+  if (event === "EndOfTurn") {
     committedTurns.set(turnIndex, transcript);
     provisionalTurns.delete(turnIndex);
     return;
   }
 
-  if (message.event === "Update") {
+  if (event === "Update" || event === "StartOfTurn" || event === "EagerEndOfTurn" || event === "TurnResumed") {
     provisionalTurns.set(turnIndex, transcript);
   }
 }
@@ -157,10 +170,20 @@ async function waitForFluxCoverage(input: {
   expectedDurationSec: number;
   deadlineMs: number;
 }) {
+  let lastEnd = input.getMaxAudioWindowEnd();
+  let lastProgressAt = Date.now();
+
   while (
     input.getMaxAudioWindowEnd() < input.expectedDurationSec - FLUX_COVERAGE_TOLERANCE_SEC &&
     Date.now() < input.deadlineMs
   ) {
+    const current = input.getMaxAudioWindowEnd();
+    if (current > lastEnd + 0.05) {
+      lastEnd = current;
+      lastProgressAt = Date.now();
+    } else if (Date.now() - lastProgressAt > FLUX_COVERAGE_STALL_MS) {
+      break;
+    }
     input.sendKeepalive();
     await sleep(FLUX_COVERAGE_POLL_MS);
   }
@@ -182,13 +205,24 @@ async function transcribeFlux(
     const client = getDeepgramClient(apiKey);
     const token = normalizeApiKey(apiKey);
     const maxKeyterms = getMaxKeyterms("deepgram", model);
+    const keyterms = input.options.keyterms.slice(0, maxKeyterms).filter(Boolean);
+    const languageHints =
+      model === DEEPGRAM_FLUX_MULTI_MODEL
+        ? fluxLanguageHints(input.options.language)
+        : undefined;
 
     const connection = await client.listen.v2.connect({
-      model: model as "flux-general-en",
+      model,
       encoding: "linear16",
       sample_rate: 16000,
-      keyterm: input.options.keyterms.slice(0, maxKeyterms),
+      ...(languageHints?.length === 1
+        ? { language_hint: languageHints[0] }
+        : languageHints?.length
+          ? { language_hint: languageHints }
+          : {}),
       Authorization: `Token ${token}`,
+      reconnectAttempts: 2,
+      connectionTimeoutInSeconds: 20,
     });
 
     const committedTurns = new Map<number, string>();
@@ -264,9 +298,15 @@ async function transcribeFlux(
 
         recordFluxTurn(message as FluxTurnInfo, committedTurns, provisionalTurns);
 
-        if (typeof message.audio_window_end === "number") {
-          maxAudioWindowEnd = Math.max(maxAudioWindowEnd, message.audio_window_end);
-          durationMs = Math.round(message.audio_window_end * 1000);
+        const windowEnd =
+          typeof message.audio_window_end === "number"
+            ? message.audio_window_end
+            : typeof (message as { audioWindowEnd?: number }).audioWindowEnd === "number"
+              ? (message as { audioWindowEnd: number }).audioWindowEnd
+              : null;
+        if (windowEnd != null) {
+          maxAudioWindowEnd = Math.max(maxAudioWindowEnd, windowEnd);
+          durationMs = Math.round(windowEnd * 1000);
         }
 
         if (closeStreamSent) {
@@ -282,8 +322,24 @@ async function transcribeFlux(
 
       connection.connect();
 
-      void connection.waitForOpen().then(async () => {
+      void (async () => {
+        const opened = await Promise.race([
+          connection.waitForOpen().then(() => "open" as const),
+          sleep(FLUX_OPEN_TIMEOUT_MS).then(() => "timeout" as const),
+        ]);
+        if (opened === "timeout") {
+          throw new Error("Deepgram Flux WebSocket timed out while connecting");
+        }
+
         keepaliveTimer = setInterval(sendKeepalive, FLUX_KEEPALIVE_INTERVAL_MS);
+
+        if (keyterms.length || languageHints?.length) {
+          connection.sendConfigure({
+            type: "Configure",
+            ...(keyterms.length ? { keyterms } : {}),
+            ...(languageHints?.length ? { language_hints: languageHints } : {}),
+          });
+        }
 
         try {
           for (let i = 0; i < pcm.length; i += FLUX_CHUNK_SIZE) {
@@ -313,7 +369,7 @@ async function transcribeFlux(
             reject(error instanceof Error ? error : new Error("Deepgram Flux stream failed"));
           });
         }
-      }).catch((error) => {
+      })().catch((error) => {
         finish(() => {
           reject(error instanceof Error ? error : new Error("Deepgram Flux connection failed"));
         });

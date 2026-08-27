@@ -21,6 +21,7 @@ export function getMaxKeyterms(provider?: string, model?: string): number {
         return data.flux_max_keyterms;
       }
       return data.nova_max_keyterms;
+    case "assemblyai":
     case "elevenlabs":
       return data.max_keyterms;
     case "google":

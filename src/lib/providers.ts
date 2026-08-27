@@ -1,6 +1,8 @@
-export type ProviderId = "soniox" | "deepgram" | "elevenlabs" | "google";
+export type ProviderId = "soniox" | "deepgram" | "assemblyai" | "elevenlabs" | "google";
 
 export const DEEPGRAM_FLUX_MODEL = "flux-general-en";
+export const DEEPGRAM_FLUX_MULTI_MODEL = "flux-general-multi";
+export const ASSEMBLYAI_UNIVERSAL_35_PRO = "universal-3-5-pro";
 
 export function isDeepgramFluxModel(model: string): boolean {
   return model === DEEPGRAM_FLUX_MODEL || model.toLowerCase().includes("flux");
@@ -42,9 +44,28 @@ export const PROVIDERS: Record<ProviderId, ProviderConfig> = {
     models: [
       { id: "nova-3", label: "Nova 3", description: "Best accuracy" },
       { id: "nova-2", label: "Nova 2", description: "Fast and reliable" },
-      { id: DEEPGRAM_FLUX_MODEL, label: "Flux (English)", description: "Conversational STT for voice agents" },
+      { id: DEEPGRAM_FLUX_MODEL, label: "Flux (English)", description: "Conversational STT for English voice agents" },
+      {
+        id: DEEPGRAM_FLUX_MULTI_MODEL,
+        label: "Flux (General Multi)",
+        description: "Multilingual Flux — 10 languages with auto-detect",
+      },
       { id: "enhanced", label: "Enhanced", description: "General purpose" },
       { id: "whisper-large", label: "Whisper Large", description: "Whisper on Deepgram" },
+    ],
+  },
+  assemblyai: {
+    id: "assemblyai",
+    name: "AssemblyAI",
+    description: "Universal 3.5 Pro pre-recorded STT with speaker labels and keyterms",
+    envKey: "ASSEMBLYAI_API_KEY",
+    defaultModel: ASSEMBLYAI_UNIVERSAL_35_PRO,
+    models: [
+      {
+        id: ASSEMBLYAI_UNIVERSAL_35_PRO,
+        label: "Universal 3.5 Pro",
+        description: "Latest pre-recorded model — compare with Deepgram Flux",
+      },
     ],
   },
   elevenlabs: {
@@ -102,4 +123,12 @@ export function resolveModel(providerId: string, model?: string | null): string 
     return model;
   }
   return provider.defaultModel;
+}
+
+export function defaultBenchmarkSlots(): Array<{ provider: ProviderId; model: string }> {
+  return [
+    { provider: "deepgram", model: DEEPGRAM_FLUX_MODEL },
+    { provider: "deepgram", model: DEEPGRAM_FLUX_MULTI_MODEL },
+    { provider: "assemblyai", model: ASSEMBLYAI_UNIVERSAL_35_PRO },
+  ];
 }

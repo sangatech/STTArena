@@ -1,4 +1,5 @@
 import type { ProviderId } from "../providers";
+import { AssemblyAITranscriptionProvider } from "./assemblyai";
 import { DeepgramTranscriptionProvider } from "./deepgram";
 import { ElevenLabsTranscriptionProvider } from "./elevenlabs";
 import { GoogleTranscriptionProvider } from "./google";
@@ -8,6 +9,7 @@ import type { TranscriptionInput, TranscriptionResult, TranscriptionProvider } f
 const providers: Record<ProviderId, TranscriptionProvider> = {
   soniox: new SonioxTranscriptionProvider(),
   deepgram: new DeepgramTranscriptionProvider(),
+  assemblyai: new AssemblyAITranscriptionProvider(),
   elevenlabs: new ElevenLabsTranscriptionProvider(),
   google: new GoogleTranscriptionProvider(),
 };

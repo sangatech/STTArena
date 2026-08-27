@@ -10,6 +10,7 @@ import {
   Save,
   XCircle,
 } from "lucide-react";
+import Link from "next/link";
 import { AudioPlayer } from "@/components/audio-player";
 import { ProviderDisagreements } from "@/components/provider-disagreements";
 import { Badge } from "@/components/ui/badge";
@@ -390,6 +391,14 @@ export function ReviewPanel() {
 
       {dashboard && (
         <>
+          <div className="flex justify-end">
+            <Button asChild variant="secondary" size="sm">
+              <Link href="/report">
+                <BarChart3 className="h-4 w-4" />
+                Open report
+              </Link>
+            </Button>
+          </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <Card className="px-4 py-3 text-center">
               <div className="text-2xl font-bold text-white">{dashboard.totalCalls}</div>

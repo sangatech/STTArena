@@ -46,3 +46,33 @@ body {
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
+@media print {
+  html {
+    color-scheme: light;
+  }
+
+  body {
+    background: white !important;
+    color: #18181b;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .wer-report {
+    padding: 0 !important;
+    min-height: 0 !important;
+  }
+
+  .report-paper {
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+  }
+
+  .report-call {
+    break-inside: avoid;
+  }
+}

@@ -25,7 +25,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { formatBytes, formatDate, formatDuration } from "@/lib/utils";
 import { matchesListSearch } from "@/lib/list-search";
-import { providerConfigError } from "@/lib/providers";
+import { defaultBenchmarkSlots, providerConfigError } from "@/lib/providers";
 import { DEFAULT_PAGE_SIZE, type PaginationMeta } from "@/lib/pagination";
 
 type ProviderInfo = {
@@ -93,14 +93,7 @@ type BenchmarkPanelProps = {
 export function BenchmarkPanel({ providers, settings }: BenchmarkPanelProps) {
   const [runs, setRuns] = useState<BenchmarkRun[]>([]);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [slots, setSlots] = useState<SlotConfig[]>(() => {
-    const first = providers[0];
-    const second = providers[1] ?? providers[0];
-    return [
-      { provider: first?.id ?? "soniox", model: first?.defaultModel ?? "" },
-      { provider: second?.id ?? "deepgram", model: second?.defaultModel ?? "" },
-    ];
-  });
+  const [slots, setSlots] = useState<SlotConfig[]>(defaultBenchmarkSlots);
   const [normalize, setNormalize] = useState(settings.normalizeAudio);
   const [speakerDiarization, setSpeakerDiarization] = useState(settings.speakerDiarization);
   const [language, setLanguage] = useState(settings.language);

@@ -6,7 +6,7 @@ A Next.js audio transcription app with a modern UI. Upload single or multiple au
 
 - **Next.js 16** (App Router)
 - **Sequelize** + **PostgreSQL**
-- **Providers**: Soniox, Deepgram, ElevenLabs, Google STT
+- **Providers**: Soniox, Deepgram, AssemblyAI, ElevenLabs, Google STT
 
 ## Quick start (local dev)
 
@@ -28,6 +28,7 @@ Edit `.env` and add API keys for the providers you plan to use:
 DATABASE_URL=postgresql://transcriber:transcriber@localhost:5432/transcriber
 SONIOX_API_KEY=your_key
 DEEPGRAM_API_KEY=your_key
+ASSEMBLYAI_API_KEY=your_key
 ELEVENLABS_API_KEY=your_key
 GOOGLE_CLOUD_PROJECT=your_gcp_project
 GOOGLE_APPLICATION_CREDENTIALS=/path/to/service-account.json
@@ -63,6 +64,7 @@ See **[DEPLOYMENT.md](./DEPLOYMENT.md)** for full server setup at `https://trans
 - Background processing — jobs continue after upload
 - Live status updates on the jobs panel
 - Copy transcript, retry failed jobs, delete jobs
+- Read-only WER report at `/report` (print to PDF or download markdown)
 
 ## API routes
 
