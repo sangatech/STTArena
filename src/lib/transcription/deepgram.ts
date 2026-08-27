@@ -138,6 +138,14 @@ function buildFluxTranscript(
     .join("\n\n");
 }
 
+function readFluxAudioWindowEnd(message: FluxTurnInfo): number | null {
+  if (typeof message.audio_window_end === "number") {
+    return message.audio_window_end;
+  }
+  const alt = (message as Record<string, unknown>).audioWindowEnd;
+  return typeof alt === "number" ? alt : null;
+}
+
 function recordFluxTurn(
   message: FluxTurnInfo,
   committedTurns: Map<number, string>,
@@ -296,14 +304,10 @@ async function transcribeFlux(
           return;
         }
 
-        recordFluxTurn(message as FluxTurnInfo, committedTurns, provisionalTurns);
+        const turn = message as FluxTurnInfo;
+        recordFluxTurn(turn, committedTurns, provisionalTurns);
 
-        const windowEnd =
-          typeof message.audio_window_end === "number"
-            ? message.audio_window_end
-            : typeof (message as { audioWindowEnd?: number }).audioWindowEnd === "number"
-              ? (message as { audioWindowEnd: number }).audioWindowEnd
-              : null;
+        const windowEnd = readFluxAudioWindowEnd(turn);
         if (windowEnd != null) {
           maxAudioWindowEnd = Math.max(maxAudioWindowEnd, windowEnd);
           durationMs = Math.round(windowEnd * 1000);
